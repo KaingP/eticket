@@ -151,7 +151,6 @@ Trình duyệt di động (đặc biệt là Safari iOS và Chrome Android) **b�
 - **Hàng thao tác chính:**
   - **Cổng soát vé:** Mở giao diện Camera quét mã QR toàn màn hình.
   - **🔄 Tải lại:** Tải lại ngay thống kê và danh sách vé mới nhất từ máy chủ (kèm hiệu ứng xoay và thông báo *"Đã làm mới dữ liệu"*).
-  - **🗑 Xóa tất cả:** Mở hộp thoại xác nhận xóa toàn bộ dữ liệu vé và lịch sử quét để nhập danh sách mới (hệ thống tự động tạo bản sao lưu trong `data/backup/` trước khi xóa).
 - **Dashboard 3 thẻ đếm (tương tác lọc trực tiếp):**
   - **Tất cả** *(mặc định)*: Tổng số vé trong CSDL.
   - **Đã soát:** Tổng số vé đã check-in (qua QR hoặc thủ công).
@@ -163,21 +162,16 @@ Trình duyệt di động (đặc biệt là Safari iOS và Chrome Android) **b�
   - Bấm dấu `✕` bên phải ô tìm kiếm để quay về danh sách đầy đủ.
 
 ### 4.2. Bảng danh sách vé & Thao tác trên từng vé
-Bảng hiển thị phân trang mỗi **20 vé/trang** với **10 cột**:
-`STT | Tên khách hàng | Email | Thời điểm mua vé | Mã vé | Số lượng vé | Trạng thái | Thời điểm check in | Ghi chú | Xóa`
+Bảng hiển thị phân trang mỗi **20 vé/trang** với **9 cột**:
+`STT | Tên khách hàng | Email | Thời điểm mua vé | Mã vé | Số lượng vé | Trạng thái | Thời điểm check in | Ghi chú`
 
-1. **Xem chi tiết vé & Ghi chú (Note):**
+1. **Xem chi tiết vé & Ghi chú (Chỉ đọc trên trang chính):**
    - Nhấp trực tiếp vào **Mã vé** màu đỏ (ví dụ `HVC-K2MJ8D-U754`) để mở modal **Chi tiết mã vé**.
    - Xem đầy đủ: Mã vé, Họ tên, Email, SĐT, Thời điểm mua vé, Mã đơn hàng, Thông tin thanh toán (PayOS/phương thức/tổng tiền/người giới thiệu), Số lượng/Loại vé, Trạng thái, Thời điểm check-in và **Ghi chú**.
-   - Bấm **✏ Sửa** cạnh dòng Ghi chú để nhập hoặc xóa ghi chú (ví dụ: `voucher nước`, `khách VIP`, `quà tặng áo`), hệ thống lưu ngay vào SQLite.
-   - Bấm **🗑 Xóa vé** ở góc dưới trái modal nếu muốn xóa vé đó khỏi hệ thống.
-   - Bấm **Đóng bảng** hoặc `✕` để đóng modal.
+   - Bấm **Đóng bảng** hoặc `✕` để đóng modal. *(Lưu ý: Để tránh nhân viên sửa/xóa nhầm tại cổng, các chức năng chỉnh sửa ghi chú, xóa từng vé và xóa toàn bộ danh sách chỉ thực hiện được trên trang Quản trị `/admin.html` có mã PIN.)*
 2. **Thay đổi trạng thái thủ công (Check-in tay):**
    - Dùng khi khách làm mờ mã QR, vỡ màn hình hoặc hết pin nhưng đọc được mã/SĐT.
    - Nhấp vào nút **`Chưa soát ▼`** (hoặc **`Đã soát ▼`**) ở cột Trạng thái → xác nhận trong hộp thoại → hệ thống ghi nhận thời gian thực tế, lưu log cổng `"Thủ công"` và cập nhật bộ đếm ngay lập tức.
-3. **Xóa từng vé / Xóa toàn bộ danh sách:**
-   - Bấm nút **`🗑`** ở cột **Xóa** của từng dòng (hoặc bấm **🗑 Xóa vé** trong modal chi tiết) để xóa riêng vé đó.
-   - Bấm **🗑 Xóa tất cả** ở hàng thao tác trên cùng → xác nhận trong modal để dọn sạch toàn bộ vé và lịch sử quét trước khi nhập sự kiện/đợt mới.
 
 ### 4.3. Nhập danh sách vé (`.csv` hoặc `.json`)
 1. Nhấn **Nhập danh sách** ở góc trên bên phải.
@@ -220,9 +214,12 @@ Trang dành cho **Trưởng ban tổ chức / Kỹ thuật viên / Giám sát c�
    - **4 thẻ tổng quan:** Tổng vé hợp lệ, Đã check-in (kèm `%` khách đã vào), Chưa check-in, Tổng bản ghi vé (bao gồm cả vé hủy).
    - **Thống kê theo Cổng:** Số lượng vé đã soát theo từng cổng (`Cổng chính`, `Thủ công`, ...).
    - **20 Lượt Quét Gần Nhất:** Theo dõi lịch sử quét theo thời gian thực với nhãn màu `OK`, `DUPLICATE`, `UNDO`, `INVALID`, `NOT_VALID_STATUS`.
-4. **Tra cứu & Hoàn tác (Undo):**
+4. **Tra cứu, Hoàn tác (Undo), Chỉnh sửa Ghi chú & Xóa vé (Chỉ Admin):**
    - Tìm theo mã vé, họ tên, SĐT, mã đơn và lọc theo trạng thái (*Tất cả vé*, *Chưa check-in*, *Đã check-in*, *Vé hủy / không hợp lệ*).
+   - Nhấp vào nút **`+ Ghi chú`** hoặc thẻ ghi chú **`🏷 ...`** ở từng vé để mở modal chỉnh sửa (có sẵn gợi ý `voucher nước`, `quà tặng áo`, `khách VIP`) hoặc xóa ghi chú.
    - Bấm **Hoàn tác** trên vé đã vào để đưa vé về trạng thái chưa check-in (mọi thao tác hoàn tác đều được ghi vào bảng `scan_log` với kết quả `UNDO`).
+   - Bấm **🗑 Xóa** ở cột *Thao tác* để xóa vĩnh viễn từng vé.
+   - Bấm **🗑 Xóa tất cả** trên thanh điều hướng để xóa sạch toàn bộ vé và `scan_log` khi bắt đầu đợt/sự kiện mới (hệ thống tự động sao lưu trước vào `data/backup/`).
 5. **Xuất báo cáo & Sao lưu thủ công:**
    - **📥 JSON:** Tải file `tickets_export.json` giữ nguyên cấu trúc gốc kèm trạng thái check-in, thời gian, cổng và ghi chú mới nhất.
    - **📊 CSV:** Tải file `tickets_export.csv` (chuẩn UTF-8 BOM mở thẳng bằng Microsoft Excel không lỗi font tiếng Việt).
@@ -280,9 +277,9 @@ Các khóa hỗ trợ trên mỗi phần tử: `ticketCode`/`code`, `customerNam
 | `GET` | `/api/stats` | Công khai LAN | Thống kê `all`, `checked`, `unchecked`, `total`, `remaining`, `by_gate`, `recent_scans`. |
 | `GET` | `/api/tickets` | Công khai LAN | Phân trang & lọc danh sách (`?status=all\|checked\|unchecked&search=&page=1&limit=20`). |
 | `GET` | `/api/tickets/:code` | Công khai LAN | Chi tiết 1 mã vé kèm `paymentInfo` và `note`. |
-| `POST` | `/api/tickets/:code/note` | Công khai LAN | Cập nhật ghi chú `{ note }`. |
-| `DELETE` | `/api/tickets/:code` | Công khai LAN | Xóa vĩnh viễn 1 mã vé và lịch sử quét của vé đó (`POST /api/tickets/:code/delete`). |
-| `DELETE` | `/api/tickets` | Công khai LAN | Xóa toàn bộ vé và `scan_log` (tự tạo backup vào `data/backup/` trước khi xóa; hỗ trợ `POST /api/tickets/clear`). |
+| `POST` | `/api/tickets/:code/note` | **PIN** (`x-admin-pin` / `?pin=` / `body.pin`) | Cập nhật ghi chú `{ note }`. |
+| `DELETE` | `/api/tickets/:code` | **PIN** (`x-admin-pin` / `?pin=` / `body.pin`) | Xóa vĩnh viễn 1 mã vé và lịch sử quét của vé đó (`POST /api/tickets/:code/delete`). |
+| `DELETE` | `/api/tickets` | **PIN** (`x-admin-pin` / `?pin=` / `body.pin`) | Xóa toàn bộ vé và `scan_log` (tự tạo backup vào `data/backup/` trước khi xóa; hỗ trợ `POST /api/tickets/clear`). |
 | `POST` | `/api/import` | Công khai LAN | Nhập danh sách vé `{ filename, content }`. |
 | `GET` | `/api/search?q=` | Công khai LAN | Tìm kiếm nhanh tối đa 20 vé khớp mã/tên/SĐT/mã đơn. |
 | `GET` | `/api/system-info` | Công khai LAN | Lấy `primaryIp`, `primaryUrl`, `allIps`, `hostname`, `qrDataUrl`. |

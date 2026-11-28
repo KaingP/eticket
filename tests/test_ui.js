@@ -224,6 +224,7 @@ async function runTier2CDP(binPath) {
     });
 
     app.post('/api/tickets/:code/note', (req, res) => {
+      if (req.headers['x-admin-pin'] !== '123456') return res.status(403).json({ success: false });
       res.json({ success: true, status: 'OK', code: req.params.code, note: (req.body && req.body.note) || '' });
     });
 
@@ -249,10 +250,12 @@ async function runTier2CDP(binPath) {
     });
 
     app.delete('/api/tickets/:code', (req, res) => {
+      if (req.headers['x-admin-pin'] !== '123456') return res.status(403).json({ success: false });
       res.json({ success: true, status: 'OK', code: req.params.code, message: `Đã xóa vé ${req.params.code}` });
     });
 
     app.delete('/api/tickets', (req, res) => {
+      if (req.headers['x-admin-pin'] !== '123456') return res.status(403).json({ success: false });
       res.json({ success: true, status: 'OK', deletedTickets: 5, message: 'Đã xóa toàn bộ 5 vé' });
     });
 
@@ -379,35 +382,31 @@ async function runTier2CDP(binPath) {
     assert(paletteCheck.bodyBg === 'rgb(252, 241, 242)', `Màu nền trang khớp mockup #FCF1F2 (${paletteCheck.bodyBg})`);
     assert(paletteCheck.headerBg === 'rgb(175, 28, 43)', `Màu banner header khớp mockup #AF1C2B (${paletteCheck.headerBg})`);
     assert(paletteCheck.thBg === 'rgb(175, 28, 43)', `Màu header bảng khớp mockup #AF1C2B (${paletteCheck.thBg})`);
-    assert(paletteCheck.thCount === 10, `Bảng vé hiển thị đủ 10 cột gồm cột Ghi chú và Xóa (thực tế: ${paletteCheck.thCount})`);
+    assert(paletteCheck.thCount === 9, `Bảng vé trang chính hiển thị đủ 9 cột (chỉ xem, thực tế: ${paletteCheck.thCount})`);
 
-    const deleteUiCheck = await evalJs(`(() => {
+    const adminOnlyGuardCheck = await evalJs(`(() => {
       const clearAllBtn = document.getElementById('btn-clear-all');
+      const clearAllModal = document.getElementById('clear-all-modal');
+      const noteModal = document.getElementById('note-modal');
+      const deleteModalBtn = document.getElementById('btn-delete-ticket-modal');
       const rowDeleteBtns = document.querySelectorAll('#tickets-table-body .btn-row-delete').length;
-      if (clearAllBtn) clearAllBtn.click();
-      const modalDisplay = document.getElementById('clear-all-modal').style.display;
-      const modalBox = document.querySelector('#clear-all-modal .modal-box').getBoundingClientRect();
-      if (typeof closeClearAllModal === 'function') closeClearAllModal();
+      const noteEditBtns = document.querySelectorAll('#tickets-table-body .note-add-btn').length;
+      const pills = Array.from(document.querySelectorAll('#tickets-table-body .note-pill')).map(el => el.innerText.trim());
       return {
-        hasClearAllBtn: Boolean(clearAllBtn),
+        noClearAllBtn: clearAllBtn === null,
+        noClearAllModal: clearAllModal === null,
+        noNoteModal: noteModal === null,
+        noDeleteModalBtn: deleteModalBtn === null,
         rowDeleteBtns,
-        modalDisplay,
-        modalFitsViewport: modalBox.left >= 0 && modalBox.right <= window.innerWidth && modalBox.top >= 0 && modalBox.bottom <= window.innerHeight
+        noteEditBtns,
+        pills
       };
     })()`);
-    assert(deleteUiCheck.hasClearAllBtn && deleteUiCheck.rowDeleteBtns === 5,
-      `Hiển thị nút Xóa tất cả và 5 nút xóa từng vé trên bảng (rowBtns=${deleteUiCheck.rowDeleteBtns})`);
-    assert(deleteUiCheck.modalDisplay === 'flex' && deleteUiCheck.modalFitsViewport,
-      'Modal xác nhận xóa tất cả mở đúng và nằm gọn trong khung nhìn Desktop');
-
-    const noteBadgesCheck = await evalJs(`(() => {
-      const pills = Array.from(document.querySelectorAll('#tickets-table-body .note-pill')).map(el => el.innerText.trim());
-      const addBtns = document.querySelectorAll('#tickets-table-body .note-add-btn').length;
-      return { pills, addBtns };
-    })()`);
-    assert(noteBadgesCheck.pills.some(p => p.includes('voucher')) && noteBadgesCheck.pills.some(p => p.includes('khách VIP')),
-      `Hiển thị trực tiếp badge Ghi chú trên bảng chính (${noteBadgesCheck.pills.join(' | ')})`);
-    assert(noteBadgesCheck.addBtns === 1, `Hiển thị nút "+ Ghi chú" cho vé chưa có ghi chú (thực tế: ${noteBadgesCheck.addBtns})`);
+    assert(adminOnlyGuardCheck.noClearAllBtn && adminOnlyGuardCheck.noClearAllModal && adminOnlyGuardCheck.noNoteModal &&
+      adminOnlyGuardCheck.noDeleteModalBtn && adminOnlyGuardCheck.rowDeleteBtns === 0 && adminOnlyGuardCheck.noteEditBtns === 0,
+      'Trang chính hoàn toàn KHÔNG hiển thị nút/modal xóa tất cả, xóa từng vé hoặc chỉnh sửa ghi chú (chỉ có ở /admin.html)');
+    assert(adminOnlyGuardCheck.pills.some(p => p.includes('voucher')) && adminOnlyGuardCheck.pills.some(p => p.includes('khách VIP')),
+      `Trang chính vẫn hiển thị badge Ghi chú dạng chỉ đọc (${adminOnlyGuardCheck.pills.join(' | ')})`);
 
     const statAllVal = await evalJs("document.getElementById('stat-all').innerText");
     assert(statAllVal === '05', `Thẻ đếm "Tất cả" hiển thị đúng dữ liệu API: ${statAllVal}`);
@@ -791,19 +790,24 @@ async function runTier2CDP(binPath) {
     await new Promise(r => setTimeout(r, 1000));
 
     const adminCheck = await evalJs(`(() => {
+      const noteBtns = Array.from(document.querySelectorAll('#tickets-tbody span')).filter(s => s.title && s.title.includes('sửa ghi chú'));
+      if (noteBtns[0]) noteBtns[0].click();
+      const noteModalOpen = document.getElementById('admin-note-modal') && document.getElementById('admin-note-modal').style.display === 'flex';
+      if (typeof closeAdminNoteModal === 'function') closeAdminNoteModal();
       return {
         bodyBg: window.getComputedStyle(document.body).backgroundColor,
         headerBg: window.getComputedStyle(document.querySelector('header')).backgroundColor,
         scrollWidth: document.documentElement.scrollWidth,
         hasClearAllBtn: Boolean(document.getElementById('clear-all-btn')),
-        rowDeleteBtns: Array.from(document.querySelectorAll('#tickets-tbody button')).filter(b => b.textContent.includes('Xóa')).length
+        rowDeleteBtns: Array.from(document.querySelectorAll('#tickets-tbody button')).filter(b => b.textContent.includes('Xóa')).length,
+        noteModalOpen
       };
     })()`);
     assert(adminCheck.bodyBg === 'rgb(252, 241, 242)', `Admin background khớp chuẩn #FCF1F2 (${adminCheck.bodyBg})`);
     assert(adminCheck.headerBg === 'rgb(175, 28, 43)', `Admin header khớp chuẩn #AF1C2B (${adminCheck.headerBg})`);
     assert(adminCheck.scrollWidth <= 1280, `Admin Desktop không tràn ngang (scrollWidth = ${adminCheck.scrollWidth})`);
-    assert(adminCheck.hasClearAllBtn && adminCheck.rowDeleteBtns >= 2,
-      `Trang Admin có đủ nút Xóa tất cả và nút Xóa từng vé (${adminCheck.rowDeleteBtns} dòng)`);
+    assert(adminCheck.hasClearAllBtn && adminCheck.rowDeleteBtns >= 2 && adminCheck.noteModalOpen,
+      `Trang Admin có đủ nút Xóa tất cả, nút Xóa từng vé (${adminCheck.rowDeleteBtns} dòng) và modal sửa ghi chú`);
 
     const adminShot = await sendCdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(SCREENSHOT_DIR, 'ui_admin.png'), Buffer.from(adminShot.data, 'base64'));

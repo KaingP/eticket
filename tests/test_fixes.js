@@ -23,12 +23,16 @@ function assert(cond, msg) {
   console.log(`  ✔ ĐẠT: ${msg}`);
 }
 
-function request(port, method, urlPath, body) {
+function request(port, method, urlPath, body, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : JSON.stringify(body);
+    const headers = { ...extraHeaders };
+    if (data) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(data);
+    }
     const req = http.request({
-      host: '127.0.0.1', port, method, path: urlPath,
-      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}
+      host: '127.0.0.1', port, method, path: urlPath, headers
     }, (res) => {
       let raw = '';
       res.on('data', c => { raw += c; });
@@ -133,8 +137,11 @@ async function run() {
     assert(numCode.status === 200 && numCode.body.status === 'INVALID', 'Quét với code dạng số trả INVALID thay vì lỗi 500');
     const objCode = await request(port, 'POST', '/api/manual-checkin', { code: { a: 1 } });
     assert(objCode.status === 400, 'Check-in tay với code dạng object trả 400');
-    const numNote = await request(port, 'POST', '/api/tickets/HVC-NUM-004/note', { note: 99 });
-    assert(numNote.status === 200 && get('HVC-NUM-004').note === '99', 'Sửa ghi chú với giá trị số không lỗi');
+    const unauthNote = await request(port, 'POST', '/api/tickets/HVC-NUM-004/note', { note: 'Hack' });
+    assert(unauthNote.status === 403 && get('HVC-NUM-004').note !== 'Hack',
+      'Sửa ghi chú khi không có PIN Admin bị từ chối (403 Forbidden)');
+    const numNote = await request(port, 'POST', '/api/tickets/HVC-NUM-004/note', { note: 99 }, { 'x-admin-pin': '123456' });
+    assert(numNote.status === 200 && get('HVC-NUM-004').note === '99', 'Sửa ghi chú từ Admin với giá trị số không lỗi');
     const badImport = await request(port, 'POST', '/api/import', { content: 123 });
     assert(badImport.status === 400, 'Import với content không phải chuỗi trả 400');
     const arrSearch = await request(port, 'GET', '/api/tickets?search=a&search=b&status=all');
@@ -246,17 +253,30 @@ async function run() {
     assert(scanOrderTicket.status === 200 && scanOrderTicket.body.status === 'OK',
       'Quét QR vé nhập từ JSON Order hoạt động chính xác (OK)');
 
-    // Kiểm tra xóa từng vé
-    const delOne = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612');
+    // Kiểm tra bảo vệ Admin PIN trước khi xóa từng vé
+    const delUnauth = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612');
+    assert(delUnauth.status === 403 && Boolean(get('HVC-SDHJ9S-4612')),
+      'DELETE /api/tickets/:code không có PIN Admin bị từ chối (403) và không xóa vé');
+    const delWrongPin = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612', undefined, { 'x-admin-pin': '000000' });
+    assert(delWrongPin.status === 403 && Boolean(get('HVC-SDHJ9S-4612')),
+      'DELETE /api/tickets/:code sai PIN Admin bị từ chối (403)');
+
+    // Kiểm tra xóa từng vé bằng PIN Admin
+    const delOne = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612', undefined, { 'x-admin-pin': '123456' });
     assert(delOne.status === 200 && delOne.body.success === true && !get('HVC-SDHJ9S-4612'),
-      'DELETE /api/tickets/:code xóa thành công đúng 1 vé khỏi CSDL');
-    const delMissing = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612');
+      'DELETE /api/tickets/:code với PIN Admin xóa thành công đúng 1 vé khỏi CSDL');
+    const delMissing = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612', undefined, { 'x-admin-pin': '123456' });
     assert(delMissing.status === 404, 'Xóa vé không tồn tại trả về 404');
 
-    // Kiểm tra xóa toàn bộ vé
-    const delAll = await request(port, 'DELETE', '/api/tickets');
+    // Kiểm tra bảo vệ Admin PIN trước khi xóa toàn bộ vé
+    const clearUnauth = await request(port, 'DELETE', '/api/tickets');
+    assert(clearUnauth.status === 403 && Boolean(get('HVC-MULTI-001')),
+      'DELETE /api/tickets không có PIN Admin bị từ chối (403) và giữ nguyên dữ liệu');
+
+    // Kiểm tra xóa toàn bộ vé bằng PIN Admin
+    const delAll = await request(port, 'DELETE', '/api/tickets', undefined, { 'x-admin-pin': '123456' });
     assert(delAll.status === 200 && delAll.body.success === true && delAll.body.deletedTickets >= 8,
-      `DELETE /api/tickets xóa toàn bộ dữ liệu vé (${delAll.body.deletedTickets} vé)`);
+      `DELETE /api/tickets với PIN Admin xóa toàn bộ dữ liệu vé (${delAll.body.deletedTickets} vé)`);
     const statsAfterClear = (await request(port, 'GET', '/api/stats')).body;
     assert(statsAfterClear.all === 0 && statsAfterClear.checked === 0 && statsAfterClear.unchecked === 0,
       'Thống kê Dashboard về 0/0/0 sau khi xóa toàn bộ vé');

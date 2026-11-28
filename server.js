@@ -658,8 +658,24 @@ app.get('/api/tickets/:code', (req, res) => {
   });
 });
 
-// 5.1 API Cập nhật ghi chú (Note) cho vé
+// Kiểm tra quyền Admin qua header x-admin-pin, query.pin hoặc body.pin
+function requireAdminPin(req, res) {
+  const pin = req.headers['x-admin-pin'] || req.query.pin || (req.body && req.body.pin);
+  if (!pin || String(pin) !== String(ADMIN_PIN)) {
+    res.status(403).json({
+      success: false,
+      status: 'FORBIDDEN',
+      error: 'Mã PIN quản trị không chính xác',
+      message: 'Chỉ trang Quản trị (Admin) mới được phép thực hiện thao tác này'
+    });
+    return false;
+  }
+  return true;
+}
+
+// 5.1 API Cập nhật ghi chú (Note) cho vé (CHỈ ADMIN)
 app.post('/api/tickets/:code/note', (req, res) => {
+  if (!requireAdminPin(req, res)) return;
   const code = toStr(req.params.code).toUpperCase();
   const body = req.body || {};
   const note = toStr(body.note);
@@ -671,8 +687,9 @@ app.post('/api/tickets/:code/note', (req, res) => {
   }
 });
 
-// 5.2 API Xóa từng vé (DELETE /api/tickets/:code và POST /api/tickets/:code/delete)
+// 5.2 API Xóa từng vé (CHỈ ADMIN - DELETE /api/tickets/:code và POST /api/tickets/:code/delete)
 function handleDeleteSingleTicket(req, res) {
+  if (!requireAdminPin(req, res)) return;
   const code = toStr(req.params.code).toUpperCase();
   if (!code) {
     return res.status(400).json({ success: false, message: 'Thiếu mã vé cần xóa' });
@@ -709,8 +726,9 @@ function handleDeleteSingleTicket(req, res) {
 app.delete('/api/tickets/:code', handleDeleteSingleTicket);
 app.post('/api/tickets/:code/delete', handleDeleteSingleTicket);
 
-// 5.3 API Xóa toàn bộ dữ liệu vé (tạo backup an toàn trước khi xóa sạch)
+// 5.3 API Xóa toàn bộ dữ liệu vé (CHỈ ADMIN - tạo backup an toàn trước khi xóa sạch)
 async function handleClearAllTickets(req, res) {
+  if (!requireAdminPin(req, res)) return;
   try {
     const totalBefore = db.prepare('SELECT COUNT(*) AS cnt FROM tickets').get().cnt;
     let backupFile = null;

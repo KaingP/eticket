@@ -347,6 +347,35 @@
       border-radius: 10px;
       margin-bottom: 16px;
     }
+    #admin-note-modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(45, 22, 24, 0.55);
+      backdrop-filter: blur(4px);
+      z-index: 9998;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .note-preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      justify-content: flex-start;
+    }
+    .note-preset-chip {
+      padding: 5px 10px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #FEF3C7;
+      color: #92400E;
+      border: 1px solid #FDE68A;
+      cursor: pointer;
+    }
+    .note-preset-chip:hover { background: #FDE68A; }
   </style>
 </head>
 <body>
@@ -367,6 +396,32 @@
         <input type="password" id="admin-pin-field" class="pin-input" placeholder="••••••">
         <div style="display:flex; gap:10px; justify-content:center;">
           <button id="submit-pin-btn" class="btn btn-primary" style="width:100%; justify-content:center;">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Sửa Ghi Chú (Chỉ Admin) -->
+  <div id="admin-note-modal">
+    <div class="modal-box" style="max-width: 440px; text-align: left;">
+      <div class="modal-head" style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>Ghi chú vé <span id="admin-note-code" style="font-family:monospace;"></span></h3>
+        <button type="button" class="btn btn-secondary" style="padding:4px 10px; min-height:30px;" onclick="closeAdminNoteModal()">✕</button>
+      </div>
+      <div class="modal-body-pad" style="padding: 18px 20px;">
+        <p style="text-align:left; margin-bottom:8px; color: var(--text); font-weight:600;">Nội dung ghi chú (hiển thị tại bảng soát vé &amp; màn hình quét QR):</p>
+        <input type="text" id="admin-note-input" class="search-input" style="width:100%; min-width:0;" placeholder="Ví dụ: voucher nước, quà tặng áo, khách VIP..." onkeydown="if (event.key === 'Enter') saveAdminNoteModal();">
+        <div class="note-preset-row">
+          <button type="button" class="note-preset-chip" onclick="applyAdminNotePreset('voucher nước')">+ voucher nước</button>
+          <button type="button" class="note-preset-chip" onclick="applyAdminNotePreset('quà tặng áo')">+ quà tặng áo</button>
+          <button type="button" class="note-preset-chip" onclick="applyAdminNotePreset('khách VIP')">+ khách VIP</button>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:18px;">
+          <button type="button" class="btn btn-secondary" style="color:#B91C1C;" onclick="clearAdminNoteInput()">Xóa ghi chú</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-secondary" onclick="closeAdminNoteModal()">Hủy</button>
+            <button type="button" class="btn btn-primary" id="admin-note-save-btn" onclick="saveAdminNoteModal()">Lưu</button>
+          </div>
         </div>
       </div>
     </div>
@@ -690,23 +745,86 @@
       }
     }
 
-    async function editAdminNote(code, currentNote) {
-      const newNote = prompt(`Nhập ghi chú cho vé ${code} (để trống để xóa):`, currentNote || '');
-      if (newNote === null) return;
+    let editingAdminNoteCode = null;
+
+    function handleAdminUnauthorized() {
+      sessionStorage.removeItem('soatve_admin_pin');
+      adminPin = '';
+      alert('Mã PIN quản trị không chính xác hoặc cần xác thực lại');
+      checkAuth();
+    }
+
+    function editAdminNote(code, currentNote) {
+      editingAdminNoteCode = code;
+      document.getElementById('admin-note-code').innerText = code;
+      const input = document.getElementById('admin-note-input');
+      input.value = currentNote || '';
+      document.getElementById('admin-note-modal').style.display = 'flex';
+      setTimeout(() => input.focus(), 50);
+    }
+
+    function applyAdminNotePreset(presetText) {
+      const input = document.getElementById('admin-note-input');
+      if (!input) return;
+      const cur = input.value.trim();
+      if (!cur) {
+        input.value = presetText;
+      } else if (!cur.toLowerCase().includes(presetText.toLowerCase())) {
+        input.value = `${cur}, ${presetText}`;
+      }
+      input.focus();
+    }
+
+    function clearAdminNoteInput() {
+      const input = document.getElementById('admin-note-input');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+    }
+
+    function closeAdminNoteModal() {
+      document.getElementById('admin-note-modal').style.display = 'none';
+      editingAdminNoteCode = null;
+    }
+
+    async function saveAdminNoteModal() {
+      if (!editingAdminNoteCode) return;
+      const code = editingAdminNoteCode;
+      const newNote = document.getElementById('admin-note-input').value.trim();
+      const saveBtn = document.getElementById('admin-note-save-btn');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerText = 'Đang lưu...';
+      }
       try {
         const res = await fetch(`/api/tickets/${encodeURIComponent(code)}/note`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ note: newNote.trim() })
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-pin': adminPin
+          },
+          body: JSON.stringify({ note: newNote })
         });
+        if (res.status === 403) {
+          closeAdminNoteModal();
+          handleAdminUnauthorized();
+          return;
+        }
         const data = await res.json();
-        if (data.success || data.status === 'OK') {
+        if (res.ok && (data.success || data.status === 'OK')) {
+          closeAdminNoteModal();
           loadDashboard();
         } else {
           alert(data.message || 'Không thể cập nhật ghi chú');
         }
       } catch (err) {
         alert('Lỗi kết nối máy chủ');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.innerText = 'Lưu';
+        }
       }
     }
 
@@ -720,6 +838,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code, pin: adminPin })
         });
+        if (res.status === 403) {
+          handleAdminUnauthorized();
+          return;
+        }
         const data = await res.json();
         if (data.status === 'OK') {
           alert(`Đã hoàn tác vé ${code} thành công!`);
@@ -739,6 +861,10 @@
           method: 'DELETE',
           headers: { 'x-admin-pin': adminPin }
         });
+        if (res.status === 403) {
+          handleAdminUnauthorized();
+          return;
+        }
         const data = await res.json();
         if (res.ok && (data.success || data.status === 'OK')) {
           alert(data.message || `Đã xóa vé ${code} thành công!`);
@@ -767,6 +893,10 @@
           method: 'DELETE',
           headers: { 'x-admin-pin': adminPin }
         });
+        if (res.status === 403) {
+          handleAdminUnauthorized();
+          return;
+        }
         const data = await res.json();
         if (res.ok && (data.success || data.status === 'OK')) {
           alert(data.message || 'Đã xóa toàn bộ dữ liệu vé!');
