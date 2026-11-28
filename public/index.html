@@ -225,6 +225,25 @@
       min-width: 38px;
       min-height: 38px;
     }
+    .btn-danger {
+      background: #DC2626;
+      color: #FFFFFF;
+      border-color: #DC2626;
+    }
+    .btn-danger:hover {
+      background: #B91C1C;
+      border-color: #B91C1C;
+    }
+    .btn-danger-outline {
+      background: #FFFFFF;
+      color: #B91C1C;
+      border: 1px solid #FCA5A5;
+    }
+    .btn-danger-outline:hover {
+      background: #FEF2F2;
+      border-color: #DC2626;
+      color: #991B1B;
+    }
 
     /* Container chính */
     .container {
@@ -246,6 +265,7 @@
       align-items: center;
       justify-content: flex-start;
       gap: 10px;
+      flex-wrap: wrap;
     }
     .btn-scanner-launch {
       background: #FFFFFF;
@@ -285,6 +305,24 @@
     @keyframes spinOnce {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
+    }
+    .btn-clear-all {
+      margin-left: auto;
+      background: #FFFFFF;
+      color: #B91C1C;
+      border: 1px solid #FCA5A5;
+      border-radius: 10px;
+      padding: 9px 15px;
+      font-size: 13.5px;
+      font-weight: 600;
+      min-height: 42px;
+      box-shadow: 0 1px 3px rgba(175, 28, 43, 0.05);
+      flex-shrink: 0;
+    }
+    .btn-clear-all:hover {
+      background: #FEF2F2;
+      border-color: #DC2626;
+      color: #991B1B;
     }
 
     /* Thanh Thẻ Đếm + Tìm Kiếm ngang hàng */
@@ -599,6 +637,26 @@
     }
     .note-preset-chip:hover {
       background: #FDE68A;
+    }
+    .btn-row-delete {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid #FECACA;
+      background: #FFF5F5;
+      color: #B91C1C;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-row-delete:hover {
+      background: #DC2626;
+      border-color: #DC2626;
+      color: #FFFFFF;
     }
 
     /* Phân trang (Diagram 0: < 1 2 3 ... >) */
@@ -1073,14 +1131,30 @@
         padding: 14px 12px 48px;
         gap: 12px;
       }
+      .scanner-launch-row {
+        gap: 8px;
+        align-items: stretch;
+      }
       .btn-scanner-launch {
         flex: 1;
         justify-content: center;
         min-height: 44px;
+        padding: 9px 10px;
+        font-size: 13px;
+        white-space: nowrap;
       }
       .btn-reload {
         min-height: 44px;
-        padding: 9px 14px;
+        padding: 9px 12px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .btn-clear-all {
+        min-height: 44px;
+        padding: 9px 12px;
+        font-size: 13px;
+        margin-left: 0;
+        white-space: nowrap;
       }
       .controls-toolbar {
         flex-direction: column;
@@ -1216,6 +1290,9 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         <span>Tải lại</span>
       </button>
+      <button class="btn btn-clear-all" id="btn-clear-all" onclick="openClearAllModal()" title="Xóa toàn bộ dữ liệu vé">
+        <span>🗑 Xóa tất cả</span>
+      </button>
     </div>
 
     <!-- Thanh Thẻ Đếm & Tìm kiếm -->
@@ -1264,11 +1341,12 @@
               <th>Trạng thái</th>
               <th>Thời điểm check in</th>
               <th>Ghi chú</th>
+              <th style="width: 68px;">Xóa</th>
             </tr>
           </thead>
           <tbody id="tickets-table-body">
             <tr>
-              <td colspan="9" style="text-align: center; padding: 30px; color: var(--text-muted);">Đang tải dữ liệu...</td>
+              <td colspan="10" style="text-align: center; padding: 30px; color: var(--text-muted);">Đang tải dữ liệu...</td>
             </tr>
           </tbody>
         </table>
@@ -1343,7 +1421,8 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button class="btn btn-danger-outline" id="btn-delete-ticket-modal" onclick="deleteCurrentModalTicket()">🗑 Xóa vé</button>
         <button class="btn btn-secondary" onclick="closeTicketModal()">Đóng bảng</button>
       </div>
     </div>
@@ -1394,6 +1473,28 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="closeImportModal()">Đóng</button>
         <button class="btn btn-primary" id="btn-confirm-import" onclick="confirmImport()" disabled>Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: XÁC NHẬN XÓA TOÀN BỘ VÉ -->
+  <div class="modal-backdrop" id="clear-all-modal" style="z-index: 2200;">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-header">
+        <h2>Xóa toàn bộ dữ liệu vé</h2>
+        <button class="btn btn-secondary btn-icon" onclick="closeClearAllModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 14px; color: var(--text); line-height: 1.55; margin-bottom: 10px;">
+          Bạn sắp <strong>xóa toàn bộ <span id="clear-all-count">0</span> vé</strong> và lịch sử quét trên hệ thống. Hành động này không thể hoàn tác trực tiếp trên giao diện.
+        </p>
+        <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+          Hệ thống sẽ tự động sao lưu dự phòng vào thư mục <code>backups/</code> trước khi xóa sạch danh sách.
+        </p>
+      </div>
+      <div class="modal-footer" style="justify-content: flex-end; gap: 10px;">
+        <button type="button" class="btn btn-secondary" onclick="closeClearAllModal()">Hủy</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-clear-all" onclick="confirmClearAllTickets()">Xác nhận xóa tất cả</button>
       </div>
     </div>
   </div>
@@ -1625,7 +1726,7 @@
       if (!tickets || tickets.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="9" style="text-align: center; padding: 36px; color: var(--text-muted);">
+            <td colspan="10" style="text-align: center; padding: 36px; color: var(--text-muted);">
               ${currentSearch ? 'Không tìm thấy vé nào khớp với "' + escapeHtml(currentSearch) + '"' : 'Chưa có dữ liệu vé'}
             </td>
           </tr>
@@ -1691,6 +1792,17 @@
             noteCell.appendChild(addNoteBtn);
           }
           tr.appendChild(noteCell);
+
+          const deleteCell = document.createElement('td');
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'btn-row-delete';
+          deleteBtn.title = `Xóa vé ${t.code}`;
+          deleteBtn.setAttribute('aria-label', `Xóa vé ${t.code}`);
+          deleteBtn.textContent = '🗑';
+          deleteBtn.addEventListener('click', (e) => deleteTicket(t.code, e));
+          deleteCell.appendChild(deleteBtn);
+          tr.appendChild(deleteCell);
 
           tbody.appendChild(tr);
         });
@@ -1951,6 +2063,78 @@
 
     function closeTicketModal() {
       document.getElementById('ticket-modal').style.display = 'none';
+      currentDetailTicketCode = null;
+    }
+
+    async function deleteTicket(code, event) {
+      if (event && event.stopPropagation) event.stopPropagation();
+      const targetCode = String(code || '').trim().toUpperCase();
+      if (!targetCode) return;
+      if (!confirm(`Bạn có chắc muốn xóa vĩnh viễn vé ${targetCode}?`)) return;
+
+      try {
+        const res = await fetch(`/api/tickets/${encodeURIComponent(targetCode)}`, {
+          method: 'DELETE'
+        });
+        const data = await res.json();
+        if (res.ok && (data.success || data.status === 'OK')) {
+          showToast(data.message || `Đã xóa vé ${targetCode}`, 'success');
+          if (currentDetailTicketCode === targetCode) {
+            closeTicketModal();
+          }
+          await loadStats();
+          await loadTickets();
+        } else {
+          alert('Lỗi: ' + (data.message || 'Không thể xóa vé'));
+        }
+      } catch (err) {
+        alert('Lỗi kết nối máy chủ khi xóa vé');
+      }
+    }
+
+    function deleteCurrentModalTicket() {
+      if (!currentDetailTicketCode) return;
+      deleteTicket(currentDetailTicketCode);
+    }
+
+    function openClearAllModal() {
+      const totalStat = document.getElementById('stat-all')?.innerText || '0';
+      const countEl = document.getElementById('clear-all-count');
+      if (countEl) countEl.innerText = totalStat;
+      document.getElementById('clear-all-modal').style.display = 'flex';
+    }
+
+    function closeClearAllModal() {
+      document.getElementById('clear-all-modal').style.display = 'none';
+    }
+
+    async function confirmClearAllTickets() {
+      const confirmBtn = document.getElementById('btn-confirm-clear-all');
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.innerText = 'Đang xóa...';
+      }
+      try {
+        const res = await fetch('/api/tickets', { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok && (data.success || data.status === 'OK')) {
+          closeClearAllModal();
+          closeTicketModal();
+          currentPage = 1;
+          showToast(data.message || 'Đã xóa toàn bộ dữ liệu vé', 'success');
+          await loadStats();
+          await loadTickets();
+        } else {
+          alert('Lỗi: ' + (data.message || 'Không thể xóa toàn bộ dữ liệu'));
+        }
+      } catch (err) {
+        alert('Lỗi kết nối máy chủ');
+      } finally {
+        if (confirmBtn) {
+          confirmBtn.disabled = false;
+          confirmBtn.innerText = 'Xác nhận xóa tất cả';
+        }
+      }
     }
 
     // ==========================================

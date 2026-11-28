@@ -384,6 +384,7 @@
       <button id="export-json-btn" class="btn btn-header-white">📥 JSON</button>
       <button id="export-csv-btn" class="btn btn-header-white">📊 CSV</button>
       <button id="export-db-btn" class="btn btn-header-white">💾 Backup DB</button>
+      <button id="clear-all-btn" class="btn btn-danger">🗑 Xóa tất cả</button>
     </div>
   </header>
 
@@ -663,16 +664,24 @@
           tr.appendChild(noteTd);
 
           const actionTd = document.createElement('td');
+          const actionWrap = document.createElement('div');
+          actionWrap.style.cssText = 'display:inline-flex; gap:6px; align-items:center; justify-content:center;';
           if (isChecked) {
             const undoBtn = document.createElement('button');
-            undoBtn.className = 'btn btn-danger';
+            undoBtn.className = 'btn btn-secondary';
             undoBtn.style.cssText = 'padding:4px 8px; font-size:11px; min-height:28px;';
             undoBtn.textContent = 'Hoàn tác';
             undoBtn.addEventListener('click', () => undoTicket(t.code));
-            actionTd.appendChild(undoBtn);
-          } else {
-            actionTd.textContent = '---';
+            actionWrap.appendChild(undoBtn);
           }
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn btn-danger';
+          delBtn.style.cssText = 'padding:4px 8px; font-size:11px; min-height:28px;';
+          delBtn.textContent = '🗑 Xóa';
+          delBtn.title = `Xóa vé ${t.code}`;
+          delBtn.addEventListener('click', () => deleteAdminTicket(t.code));
+          actionWrap.appendChild(delBtn);
+          actionTd.appendChild(actionWrap);
           tr.appendChild(actionTd);
           tbody.appendChild(tr);
         }
@@ -723,12 +732,52 @@
       }
     };
 
+    window.deleteAdminTicket = async function(code) {
+      if (!confirm(`Bạn có chắc muốn XÓA VĨNH VIỄN vé ${code} khỏi hệ thống?`)) return;
+      try {
+        const res = await fetch(`/api/tickets/${encodeURIComponent(code)}`, {
+          method: 'DELETE',
+          headers: { 'x-admin-pin': adminPin }
+        });
+        const data = await res.json();
+        if (res.ok && (data.success || data.status === 'OK')) {
+          alert(data.message || `Đã xóa vé ${code} thành công!`);
+          loadDashboard();
+        } else {
+          alert(`Lỗi: ${data.message || data.error || 'Không thể xóa vé'}`);
+        }
+      } catch (e) {
+        alert('Lỗi kết nối khi xóa vé!');
+      }
+    };
+
     // Nút Lọc / Tìm kiếm
     document.getElementById('apply-filter-btn').addEventListener('click', loadTickets);
     document.getElementById('search-filter-input').addEventListener('keypress', (e) => {
       if (e.key === 'Enter') loadTickets();
     });
     document.getElementById('refresh-btn').addEventListener('click', loadDashboard);
+
+    // Xóa toàn bộ dữ liệu vé
+    document.getElementById('clear-all-btn').addEventListener('click', async () => {
+      const total = document.getElementById('stat-total-all')?.innerText || '0';
+      if (!confirm(`CẢNH BÁO: Bạn có chắc chắn muốn XÓA TOÀN BỘ ${total} vé và lịch sử quét?\n(Hệ thống sẽ tự động sao lưu trước khi xóa)`)) return;
+      try {
+        const res = await fetch('/api/tickets', {
+          method: 'DELETE',
+          headers: { 'x-admin-pin': adminPin }
+        });
+        const data = await res.json();
+        if (res.ok && (data.success || data.status === 'OK')) {
+          alert(data.message || 'Đã xóa toàn bộ dữ liệu vé!');
+          loadDashboard();
+        } else {
+          alert(`Lỗi: ${data.message || data.error || 'Không thể xóa dữ liệu'}`);
+        }
+      } catch (e) {
+        alert('Lỗi kết nối khi xóa toàn bộ dữ liệu!');
+      }
+    });
 
     // Xuất File Tải về
     document.getElementById('export-json-btn').addEventListener('click', () => {

@@ -153,6 +153,113 @@ async function run() {
     const uncheckedList = (await request(port, 'GET', '/api/tickets?status=unchecked')).body;
     assert(uncheckedList.total === stats.unchecked, 'Bộ lọc "Chưa soát" khớp với số trên thẻ Dashboard');
     assert(uncheckedList.tickets.every(t => t.status === 'VALID'), 'Bộ lọc "Chưa soát" không chứa vé đã hủy');
+
+    console.log('\n[F6] Import cấu trúc JSON Order mới (realTicketCodes, maskedTickets, rawTime, APPROVED) & Xóa vé...');
+    const orderJson = JSON.stringify([
+      {
+        id: 'ORD-488591144',
+        name: 'Đàm Vĩnh Hưng',
+        phone: '0973747839',
+        email: '030241250106@st.buh.edu.vn',
+        facebook: 'https://www.facebook.com/messages/e2ee/t/1091619970510737',
+        referrer: 'Nguyễn Quang Minh',
+        quantity: 1,
+        voucherCode: '',
+        discountAmount: 0,
+        totalAmount: 339000,
+        transferMemo: '',
+        payosOrderCode: '488591144',
+        paymentMethod: 'payos_qr',
+        imageUrl: '',
+        status: 'APPROVED',
+        verifiedBy: 'PayOS Server Verified',
+        maskedTickets: ['HVC-SD****-****'],
+        ticketCodes: [],
+        realTicketCodes: ['HVC-SDHJ9S-4612'],
+        emailSent: true,
+        createdAtText: '18:29 28/11/2026',
+        rawTime: 1795865376155,
+        dateKey: '2026-11-28',
+        hourOfDay: 18
+      },
+      {
+        id: 'ORD-MULTI-999',
+        name: 'Nguyễn Văn A',
+        phone: '0911222333',
+        email: 'a@example.com',
+        quantity: 2,
+        voucherCode: 'VIP20',
+        totalAmount: 600000,
+        paymentMethod: 'payos_qr',
+        status: 'PAID',
+        maskedTickets: ['HVC-AA****-****', 'HVC-BB****-****'],
+        ticketCodes: [],
+        realTicketCodes: ['HVC-MULTI-001', 'HVC-MULTI-002'],
+        createdAtText: '09:15 29/11/2026'
+      },
+      {
+        id: 'ORD-PENDING-EMPTY',
+        name: 'Chưa Thanh Toán',
+        quantity: 1,
+        status: 'PENDING',
+        maskedTickets: ['HVC-PN****-****'],
+        ticketCodes: [],
+        realTicketCodes: []
+      },
+      {
+        id: 'ORD-FALLBACK-CODE',
+        name: 'Khách Fallback',
+        quantity: 1,
+        status: 'APPROVED',
+        maskedTickets: ['HVC-FB****-****'],
+        ticketCodes: ['HVC-FALLBACK-01'],
+        dateKey: '2026-11-30',
+        hourOfDay: 14
+      }
+    ]);
+
+    const r6 = await request(port, 'POST', '/api/import', { filename: 'orders.json', content: orderJson });
+    assert(r6.status === 200 && r6.body.countTotal === 4, `Import JSON Order tạo đúng 4 vé thật (thực tế: ${r6.body.countTotal})`);
+
+    const hvh = get('HVC-SDHJ9S-4612');
+    assert(hvh && hvh.status === 'VALID' && hvh.order_id === 'ORD-488591144' && hvh.name === 'Đàm Vĩnh Hưng',
+      'Đơn APPROVED tự map sang status VALID, order_id ORD-488591144');
+    assert(hvh.issued_at === '2026-11-28T18:29:36+07:00',
+      `rawTime 1795865376155 quy đổi chính xác sang giờ VN ISO (${hvh.issued_at})`);
+    assert(!get('HVC-SD****-****') && !get('HVC-PN****-****'),
+      'Không import mã che dấu maskedTickets chứa dấu * và bỏ qua đơn PENDING rỗng');
+
+    const m1 = get('HVC-MULTI-001');
+    const m2 = get('HVC-MULTI-002');
+    assert(m1 && m1.label === 'Vé 1/2' && m2 && m2.label === 'Vé 2/2',
+      'Đơn có 2 realTicketCodes tự tách thành Vé 1/2 và Vé 2/2');
+    assert(m1.issued_at === '2026-11-29T09:15:00+07:00' && m1.note === 'Voucher: VIP20',
+      `Đọc createdAtText không cần rawTime & tự gắn Voucher note (${m1.issued_at} | ${m1.note})`);
+    assert(get('HVC-FALLBACK-01') && get('HVC-FALLBACK-01').issued_at === '2026-11-30T14:00:00+07:00',
+      'Đọc ticketCodes làm fallback khi không có realTicketCodes và map dateKey+hourOfDay');
+
+    const detailHvh = await request(port, 'GET', '/api/tickets/HVC-SDHJ9S-4612');
+    assert(detailHvh.status === 200 && detailHvh.body.paymentInfo.includes('payos_qr') && detailHvh.body.paymentInfo.includes('Nguyễn Quang Minh'),
+      `Chi tiết vé trả paymentInfo đầy đủ (${detailHvh.body.paymentInfo})`);
+
+    const scanOrderTicket = await request(port, 'POST', '/api/scan', { code: 'HVC-SDHJ9S-4612', gate: 'Cổng chính' });
+    assert(scanOrderTicket.status === 200 && scanOrderTicket.body.status === 'OK',
+      'Quét QR vé nhập từ JSON Order hoạt động chính xác (OK)');
+
+    // Kiểm tra xóa từng vé
+    const delOne = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612');
+    assert(delOne.status === 200 && delOne.body.success === true && !get('HVC-SDHJ9S-4612'),
+      'DELETE /api/tickets/:code xóa thành công đúng 1 vé khỏi CSDL');
+    const delMissing = await request(port, 'DELETE', '/api/tickets/HVC-SDHJ9S-4612');
+    assert(delMissing.status === 404, 'Xóa vé không tồn tại trả về 404');
+
+    // Kiểm tra xóa toàn bộ vé
+    const delAll = await request(port, 'DELETE', '/api/tickets');
+    assert(delAll.status === 200 && delAll.body.success === true && delAll.body.deletedTickets >= 8,
+      `DELETE /api/tickets xóa toàn bộ dữ liệu vé (${delAll.body.deletedTickets} vé)`);
+    const statsAfterClear = (await request(port, 'GET', '/api/stats')).body;
+    assert(statsAfterClear.all === 0 && statsAfterClear.checked === 0 && statsAfterClear.unchecked === 0,
+      'Thống kê Dashboard về 0/0/0 sau khi xóa toàn bộ vé');
   } finally {
     server.close();
   }

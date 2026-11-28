@@ -622,8 +622,16 @@ app.get('/api/tickets/:code', (req, res) => {
       customerInfo = parsed;
       const parts = [];
       if (parsed.issuedBy) parts.push(`Nguồn: ${parsed.issuedBy}`);
+      if (parsed.paymentMethod) parts.push(`PT: ${parsed.paymentMethod}`);
       if (parsed.payosOrderCode) parts.push(`Mã GD: ${parsed.payosOrderCode}`);
-      if (parsed.unitPrice) parts.push(`Giá: ${Number(parsed.unitPrice).toLocaleString('vi-VN')} đ`);
+      if (parsed.totalAmount) {
+        parts.push(`Tổng: ${Number(parsed.totalAmount).toLocaleString('vi-VN')} đ`);
+      } else if (parsed.unitPrice) {
+        parts.push(`Giá: ${Number(parsed.unitPrice).toLocaleString('vi-VN')} đ`);
+      }
+      if (parsed.voucherCode) parts.push(`Voucher: ${parsed.voucherCode}`);
+      if (parsed.verifiedBy) parts.push(parsed.verifiedBy);
+      if (parsed.referrer) parts.push(`GT: ${parsed.referrer}`);
       paymentInfo = parts.join(' | ');
     }
   } catch (e) {
@@ -662,6 +670,89 @@ app.post('/api/tickets/:code/note', (req, res) => {
     res.status(404).json({ success: false, message: 'Không tìm thấy vé' });
   }
 });
+
+// 5.2 API Xóa từng vé (DELETE /api/tickets/:code và POST /api/tickets/:code/delete)
+function handleDeleteSingleTicket(req, res) {
+  const code = toStr(req.params.code).toUpperCase();
+  if (!code) {
+    return res.status(400).json({ success: false, message: 'Thiếu mã vé cần xóa' });
+  }
+
+  const existing = stmtGetTicket.get(code);
+  if (!existing) {
+    return res.status(404).json({ success: false, message: `Không tìm thấy vé ${code}` });
+  }
+
+  try {
+    const deleteTx = db.transaction((ticketCode) => {
+      const deletedLogs = db.prepare('DELETE FROM scan_log WHERE code = ?').run(ticketCode).changes;
+      const deletedTickets = db.prepare('DELETE FROM tickets WHERE code = ?').run(ticketCode).changes;
+      return { deletedLogs, deletedTickets };
+    });
+
+    const { deletedLogs, deletedTickets } = deleteTx(code);
+    console.log(`[DELETE TICKET] Đã xóa vé ${code} (${existing.name || 'N/A'}), ${deletedLogs} scan log`);
+    return res.json({
+      success: true,
+      status: 'OK',
+      code,
+      deletedTickets,
+      deletedLogs,
+      message: `Đã xóa vé ${code}`
+    });
+  } catch (err) {
+    console.error(`[DELETE TICKET ERROR] ${code}:`, err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi xóa vé' });
+  }
+}
+
+app.delete('/api/tickets/:code', handleDeleteSingleTicket);
+app.post('/api/tickets/:code/delete', handleDeleteSingleTicket);
+
+// 5.3 API Xóa toàn bộ dữ liệu vé (tạo backup an toàn trước khi xóa sạch)
+async function handleClearAllTickets(req, res) {
+  try {
+    const totalBefore = db.prepare('SELECT COUNT(*) AS cnt FROM tickets').get().cnt;
+    let backupFile = null;
+
+    if (totalBefore > 0 && typeof BACKUP_DIR === 'string' && fs.existsSync(BACKUP_DIR)) {
+      try {
+        const pad = (n) => String(n).padStart(2, '0');
+        const d = new Date();
+        const ts = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+        backupFile = `tickets_backup_before_clear_${ts}.db`;
+        await db.backup(path.join(BACKUP_DIR, backupFile));
+        console.log(`[CLEAR ALL BACKUP] Đã sao lưu an toàn trước khi xóa: ${backupFile}`);
+      } catch (bakErr) {
+        console.warn(`[CLEAR ALL BACKUP WARN] Không thể tạo backup trước khi xóa: ${bakErr.message}`);
+        backupFile = null;
+      }
+    }
+
+    const wipeTx = db.transaction(() => {
+      const deletedLogs = db.prepare('DELETE FROM scan_log').run().changes;
+      const deletedTickets = db.prepare('DELETE FROM tickets').run().changes;
+      return { deletedLogs, deletedTickets };
+    });
+
+    const { deletedLogs, deletedTickets } = wipeTx();
+    console.log(`[CLEAR ALL] Đã xóa toàn bộ ${deletedTickets} vé và ${deletedLogs} lượt quét`);
+    return res.json({
+      success: true,
+      status: 'OK',
+      deletedTickets,
+      deletedLogs,
+      backupFile,
+      message: deletedTickets > 0 ? `Đã xóa toàn bộ ${deletedTickets} vé` : 'Danh sách vé đã trống'
+    });
+  } catch (err) {
+    console.error('[CLEAR ALL ERROR]:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi xóa toàn bộ dữ liệu vé' });
+  }
+}
+
+app.delete('/api/tickets', handleClearAllTickets);
+app.post('/api/tickets/clear', handleClearAllTickets);
 
 // 6. API Nhập danh sách vé (Diagram 0: Nhập file .csv hoặc .json)
 app.post('/api/import', (req, res) => {

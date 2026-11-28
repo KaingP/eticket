@@ -44,13 +44,100 @@ function toBool(val) {
 }
 
 // Chuẩn hóa trạng thái vé về VALID / CANCELLED / giá trị gốc (viết hoa)
-const VALID_ALIASES = ['VALID', 'HỢP LỆ', 'HOP LE', 'ACTIVE'];
-const CANCELLED_ALIASES = ['CANCELLED', 'CANCELED', 'ĐÃ HỦY', 'DA HUY', 'HỦY', 'HUY', 'ĐÃ HUỶ', 'HUỶ', 'REFUNDED', 'HOÀN TIỀN', 'ĐÃ HOÀN TIỀN'];
+const VALID_ALIASES = ['VALID', 'HỢP LỆ', 'HOP LE', 'ACTIVE', 'APPROVED', 'PAID', 'COMPLETED', 'SUCCESS', 'CONFIRMED'];
+const CANCELLED_ALIASES = ['CANCELLED', 'CANCELED', 'ĐÃ HỦY', 'DA HUY', 'HỦY', 'HUY', 'ĐÃ HUỶ', 'HUỶ', 'REFUNDED', 'HOÀN TIỀN', 'ĐÃ HOÀN TIỀN', 'REJECTED', 'FAILED', 'EXPIRED', 'VOID'];
 function normalizeStatus(val) {
   const s = toStr(val).toUpperCase().replace(/\s+/g, ' ');
   if (!s || VALID_ALIASES.includes(s)) return 'VALID';
   if (CANCELLED_ALIASES.includes(s)) return 'CANCELLED';
   return s;
+}
+
+// Quy đổi rawTime (epoch ms/s), createdAtText ("18:29 28/11/2026"), hoặc dateKey sang ISO UTC+7
+function formatOrderTimestamp(item) {
+  if (!item || typeof item !== 'object') return null;
+  const pad = (n) => String(n).padStart(2, '0');
+
+  const rawTimeNum = Number(item.rawTime);
+  if (Number.isFinite(rawTimeNum) && rawTimeNum > 1000000000) {
+    const ms = rawTimeNum < 100000000000 ? rawTimeNum * 1000 : rawTimeNum;
+    const vn = new Date(ms + 7 * 3600 * 1000);
+    return `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}T${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}:${pad(vn.getUTCSeconds())}+07:00`;
+  }
+
+  const createdAtText = firstStr(item.createdAtText, item.createdAt, item.created_at);
+  if (createdAtText) {
+    let m = createdAtText.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s+(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) {
+      const [, hh, mi, ss = '00', dd, mm, yyyy] = m;
+      return `${yyyy}-${pad(mm)}-${pad(dd)}T${pad(hh)}:${pad(mi)}:${pad(ss)}+07:00`;
+    }
+    m = createdAtText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+      const [, dd, mm, yyyy, hh = '00', mi = '00', ss = '00'] = m;
+      return `${yyyy}-${pad(mm)}-${pad(dd)}T${pad(hh)}:${pad(mi)}:${pad(ss)}+07:00`;
+    }
+    return createdAtText;
+  }
+
+  const dateKey = firstStr(item.dateKey);
+  if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    const hourNum = Number(item.hourOfDay);
+    const hh = Number.isInteger(hourNum) && hourNum >= 0 && hourNum <= 23 ? pad(hourNum) : '00';
+    return `${dateKey}T${hh}:00:00+07:00`;
+  }
+
+  return null;
+}
+
+// Mở rộng cấu trúc Order (chứa realTicketCodes / ticketCodes / maskedTickets) thành từng vé
+function expandOrderItems(items) {
+  const result = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+
+    // Nếu item đã có mã vé trực tiếp thì giữ nguyên
+    if (firstStr(item.ticketCode, item.code)) {
+      result.push(item);
+      continue;
+    }
+
+    // Kiểm tra định dạng Order có realTicketCodes / ticketCodes / maskedTickets
+    const hasOrderTicketArrays = Array.isArray(item.realTicketCodes) || Array.isArray(item.ticketCodes) || Array.isArray(item.maskedTickets);
+    if (hasOrderTicketArrays) {
+      const extractUnmaskedCodes = (arr) => (Array.isArray(arr) ? arr : [])
+        .map(c => (typeof c === 'object' && c !== null ? firstStr(c.ticketCode, c.code) : toStr(c)).trim().toUpperCase())
+        .filter(c => c && !c.includes('*'));
+
+      const realCodes = extractUnmaskedCodes(item.realTicketCodes);
+      const codes = realCodes.length > 0 ? realCodes : extractUnmaskedCodes(item.ticketCodes);
+      if (codes.length === 0) continue;
+
+      const qtyNum = parseInt(item.quantity, 10);
+      const totalQty = Math.max(codes.length, Number.isFinite(qtyNum) && qtyNum > 0 ? qtyNum : 1);
+      const orderId = firstStr(item.orderId, item.order_id, item.id);
+      const issuedAt = firstStr(item.issuedAt, item.issued_at) || formatOrderTimestamp(item);
+      const voucherCode = firstStr(item.voucherCode);
+      const baseNote = firstStr(item.note, item.notes, item.ghiChu);
+      const note = baseNote || (voucherCode ? `Voucher: ${voucherCode}` : '');
+
+      codes.forEach((ticketCode, idx) => {
+        result.push({
+          ...item,
+          ticketCode,
+          orderId,
+          ticketLabel: firstStr(item.ticketLabel, item.label) || `Vé ${idx + 1}/${totalQty}`,
+          ticketTypeName: firstStr(item.ticketTypeName, item.type, item.ticketType) || 'Vé Sự Kiện',
+          issuedAt,
+          note
+        });
+      });
+      continue;
+    }
+
+    result.push(item);
+  }
+  return result;
 }
 
 // Số điện thoại bị Excel/JSON lưu dạng số sẽ mất số 0 đầu (912345678 -> 0912345678)
@@ -61,20 +148,20 @@ function normalizePhone(val) {
 }
 
 // Lấy danh sách vé từ các cấu trúc JSON hay gặp:
-//  { tickets: { CODE: {...} } }, { tickets: [...] }, { data: [...] }, [...], { CODE: {...} }
+//  { tickets: { CODE: {...} } }, { tickets: [...] }, { orders: [...] }, { data: [...] }, [...], { CODE: {...} }
 function extractJsonTickets(data) {
   const fromMap = (obj) => Object.entries(obj)
     .filter(([, item]) => item && typeof item === 'object' && !Array.isArray(item))
     .map(([code, item]) => ({ ...item, ticketCode: firstStr(item.ticketCode, item.code, code) }));
 
-  if (Array.isArray(data)) return data;
+  if (Array.isArray(data)) return expandOrderItems(data);
   if (!data || typeof data !== 'object') return [];
-  for (const key of ['tickets', 'data', 'items']) {
+  for (const key of ['tickets', 'orders', 'data', 'items']) {
     const v = data[key];
-    if (Array.isArray(v)) return v;
-    if (v && typeof v === 'object') return fromMap(v);
+    if (Array.isArray(v)) return expandOrderItems(v);
+    if (v && typeof v === 'object') return expandOrderItems(fromMap(v));
   }
-  return fromMap(data);
+  return expandOrderItems(fromMap(data));
 }
 
 // Phát hiện dấu phân cách CSV: Excel tiếng Việt thường lưu bằng dấu chấm phẩy ';'
@@ -260,15 +347,17 @@ function importTicketsData(rawContent, filename = '') {
 
   const importTx = db.transaction((items) => {
     for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
       const code = firstStr(item.ticketCode, item.code).toUpperCase();
-      if (!code) continue;
+      if (!code || code.includes('*')) continue;
 
       const rawStatus = normalizeStatus(item.status);
       const checkedIn = toBool(item.checkedIn !== undefined ? item.checkedIn : item.checked_in) ? 1 : 0;
       const checkedAt = checkedIn ? (firstStr(item.checkedInAt, item.checked_at) || null) : null;
       const gate = checkedIn ? (firstStr(item.gate) || 'PRE_CHECKIN') : null;
-      const issuedAt = firstStr(item.issuedAt, item.issued_at) || null;
-      const note = firstStr(item.note, item.notes, item.ghiChu);
+      const issuedAt = firstStr(item.issuedAt, item.issued_at) || formatOrderTimestamp(item) || null;
+      const voucherCode = firstStr(item.voucherCode);
+      const note = firstStr(item.note, item.notes, item.ghiChu) || (voucherCode ? `Voucher: ${voucherCode}` : '');
 
       if (checkedIn === 1) countCheckedIn++;
       if (rawStatus !== 'VALID') countNotValid++;
@@ -278,9 +367,9 @@ function importTicketsData(rawContent, filename = '') {
         name: firstStr(item.customerName, item.name),
         phone: normalizePhone(item.phone),
         email: firstStr(item.email),
-        order_id: firstStr(item.orderId, item.order_id),
+        order_id: firstStr(item.orderId, item.order_id, item.id),
         label: firstStr(item.ticketLabel, item.label) || 'Vé 1/1',
-        type: firstStr(item.ticketTypeName, item.type) || 'Vé Sự Kiện',
+        type: firstStr(item.ticketTypeName, item.type, item.ticketType) || 'Vé Sự Kiện',
         status: rawStatus,
         checked_in: checkedIn,
         checked_at: checkedAt,

@@ -151,6 +151,7 @@ Trình duyệt di động (đặc biệt là Safari iOS và Chrome Android) **b�
 - **Hàng thao tác chính:**
   - **Cổng soát vé:** Mở giao diện Camera quét mã QR toàn màn hình.
   - **🔄 Tải lại:** Tải lại ngay thống kê và danh sách vé mới nhất từ máy chủ (kèm hiệu ứng xoay và thông báo *"Đã làm mới dữ liệu"*).
+  - **🗑 Xóa tất cả:** Mở hộp thoại xác nhận xóa toàn bộ dữ liệu vé và lịch sử quét để nhập danh sách mới (hệ thống tự động tạo bản sao lưu trong `data/backup/` trước khi xóa).
 - **Dashboard 3 thẻ đếm (tương tác lọc trực tiếp):**
   - **Tất cả** *(mặc định)*: Tổng số vé trong CSDL.
   - **Đã soát:** Tổng số vé đã check-in (qua QR hoặc thủ công).
@@ -162,17 +163,21 @@ Trình duyệt di động (đặc biệt là Safari iOS và Chrome Android) **b�
   - Bấm dấu `✕` bên phải ô tìm kiếm để quay về danh sách đầy đủ.
 
 ### 4.2. Bảng danh sách vé & Thao tác trên từng vé
-Bảng hiển thị phân trang mỗi **20 vé/trang** với **9 cột**:
-`STT | Tên khách hàng | Email | Thời điểm mua vé | Mã vé | Số lượng vé | Trạng thái | Thời điểm check in | Ghi chú`
+Bảng hiển thị phân trang mỗi **20 vé/trang** với **10 cột**:
+`STT | Tên khách hàng | Email | Thời điểm mua vé | Mã vé | Số lượng vé | Trạng thái | Thời điểm check in | Ghi chú | Xóa`
 
 1. **Xem chi tiết vé & Ghi chú (Note):**
    - Nhấp trực tiếp vào **Mã vé** màu đỏ (ví dụ `HVC-K2MJ8D-U754`) để mở modal **Chi tiết mã vé**.
-   - Xem đầy đủ: Mã vé, Họ tên, Email, SĐT, Thời điểm mua vé, Mã đơn hàng, Thông tin thanh toán (PayOS/giá vé), Số lượng/Loại vé, Trạng thái, Thời điểm check-in và **Ghi chú**.
+   - Xem đầy đủ: Mã vé, Họ tên, Email, SĐT, Thời điểm mua vé, Mã đơn hàng, Thông tin thanh toán (PayOS/phương thức/tổng tiền/người giới thiệu), Số lượng/Loại vé, Trạng thái, Thời điểm check-in và **Ghi chú**.
    - Bấm **✏ Sửa** cạnh dòng Ghi chú để nhập hoặc xóa ghi chú (ví dụ: `voucher nước`, `khách VIP`, `quà tặng áo`), hệ thống lưu ngay vào SQLite.
+   - Bấm **🗑 Xóa vé** ở góc dưới trái modal nếu muốn xóa vé đó khỏi hệ thống.
    - Bấm **Đóng bảng** hoặc `✕` để đóng modal.
 2. **Thay đổi trạng thái thủ công (Check-in tay):**
    - Dùng khi khách làm mờ mã QR, vỡ màn hình hoặc hết pin nhưng đọc được mã/SĐT.
    - Nhấp vào nút **`Chưa soát ▼`** (hoặc **`Đã soát ▼`**) ở cột Trạng thái → xác nhận trong hộp thoại → hệ thống ghi nhận thời gian thực tế, lưu log cổng `"Thủ công"` và cập nhật bộ đếm ngay lập tức.
+3. **Xóa từng vé / Xóa toàn bộ danh sách:**
+   - Bấm nút **`🗑`** ở cột **Xóa** của từng dòng (hoặc bấm **🗑 Xóa vé** trong modal chi tiết) để xóa riêng vé đó.
+   - Bấm **🗑 Xóa tất cả** ở hàng thao tác trên cùng → xác nhận trong modal để dọn sạch toàn bộ vé và lịch sử quét trước khi nhập sự kiện/đợt mới.
 
 ### 4.3. Nhập danh sách vé (`.csv` hoặc `.json`)
 1. Nhấn **Nhập danh sách** ở góc trên bên phải.
@@ -247,10 +252,15 @@ File CSV (UTF-8 hoặc UTF-8 BOM, phân tách dấu phẩy `,`, hỗ trợ chu�
 | **Ghi chú** | `Ghi chú`, `note`, `voucher` | Không |
 
 ### 6.2. Định dạng file Import JSON
-Hỗ trợ 3 cấu trúc JSON:
-1. Object chuẩn `{ "tickets": { "HVC-001": { ... }, ... } }` (giống file xuất ra từ PayOS và từ `export.js`). Cũng nhận `{ "tickets": [ ... ] }` và `{ "data": [ ... ] }`.
-2. Mảng các đối tượng `[ { "ticketCode": "HVC-001", ... }, ... ]`.
-3. Map trực tiếp `{ "HVC-001": { ... }, ... }`.
+Hỗ trợ 4 cấu trúc JSON:
+1. Object chuẩn `{ "tickets": { "HVC-001": { ... }, ... } }` (giống file xuất ra từ PayOS và từ `export.js`). Cũng nhận `{ "tickets": [ ... ] }`, `{ "orders": [ ... ] }` và `{ "data": [ ... ] }`.
+2. Mảng các vé đơn lẻ `[ { "ticketCode": "HVC-001", ... }, ... ]`.
+3. Mảng các **đơn hàng (Order JSON)** dạng `[ { "id": "ORD-...", "name": "...", "status": "APPROVED", "maskedTickets": ["HVC-SD****-****"], "ticketCodes": [], "realTicketCodes": ["HVC-SDHJ9S-4612"], "createdAtText": "18:29 28/11/2026", "rawTime": 1795865376155, ... }, ... ]`:
+   - Tự động mở rộng từng mã trong `realTicketCodes` (nếu rỗng thì fallback sang `ticketCodes` chưa che dấu, luôn bỏ qua `maskedTickets` chứa `****`).
+   - Tự đánh nhãn `Vé 1/N`, `Vé 2/N` dựa theo `quantity` / số lượng mã thật.
+   - Quy đổi `rawTime` hoặc `createdAtText` (`"HH:mm DD/MM/YYYY"`) / `dateKey` sang chuẩn ISO giờ Việt Nam `+07:00`.
+   - Áp `status` dạng `APPROVED` / `PAID` / `COMPLETED` / `SUCCESS` / `CONFIRMED` → `VALID`; gắn `Voucher: <code>` nếu đơn có `voucherCode`.
+4. Map trực tiếp `{ "HVC-001": { ... }, ... }`.
 
 **Dữ liệu PayOS / Excel được tự chuẩn hóa khi import:**
 - Mã vé, SĐT, mã đơn dạng **số** được chuyển thành chuỗi; SĐT bị mất số `0` đầu (9 chữ số) được thêm lại.
@@ -271,6 +281,8 @@ Các khóa hỗ trợ trên mỗi phần tử: `ticketCode`/`code`, `customerNam
 | `GET` | `/api/tickets` | Công khai LAN | Phân trang & lọc danh sách (`?status=all\|checked\|unchecked&search=&page=1&limit=20`). |
 | `GET` | `/api/tickets/:code` | Công khai LAN | Chi tiết 1 mã vé kèm `paymentInfo` và `note`. |
 | `POST` | `/api/tickets/:code/note` | Công khai LAN | Cập nhật ghi chú `{ note }`. |
+| `DELETE` | `/api/tickets/:code` | Công khai LAN | Xóa vĩnh viễn 1 mã vé và lịch sử quét của vé đó (`POST /api/tickets/:code/delete`). |
+| `DELETE` | `/api/tickets` | Công khai LAN | Xóa toàn bộ vé và `scan_log` (tự tạo backup vào `data/backup/` trước khi xóa; hỗ trợ `POST /api/tickets/clear`). |
 | `POST` | `/api/import` | Công khai LAN | Nhập danh sách vé `{ filename, content }`. |
 | `GET` | `/api/search?q=` | Công khai LAN | Tìm kiếm nhanh tối đa 20 vé khớp mã/tên/SĐT/mã đơn. |
 | `GET` | `/api/system-info` | Công khai LAN | Lấy `primaryIp`, `primaryUrl`, `allIps`, `hostname`, `qrDataUrl`. |
